@@ -57,7 +57,7 @@ small{display:block;text-align:center;margin-top:16px;color:var(--mut);opacity:.
 </head>
 <body>
 <div class="wrap">
-<header><span id="where"></span><span><button id="lang"></button> <button id="ref" data-i="refresh"></button></span></header>
+<header><span id="where"></span><span><button id="ref" data-i="refresh"></button></span></header>
 <div id="chk" style="display:none;margin:12px 0;padding:10px 14px;border-radius:12px;font-size:.85em"></div>
 <div class="loc"><input id="q" data-i="search" aria-label="search"> <button id="gps" data-i="myloc"></button><div class="res" id="res"></div><div id="place" style="margin-top:8px;color:var(--mut);font-size:.9em"></div></div>
 <div id="note" hidden role="status"></div>
@@ -86,21 +86,12 @@ en:{refresh:'↻ Refresh',search:'Search city…',myloc:'📍 My location',loadi
 
  nogps:'Could not get your location. Search for a city above.',stale:m=>`Radar data is ${m} min old, so the forecast is less reliable.`,err:'Could not load radar',pick:'Choose a location',
  upd:t=>`Updated ${t}`,dirs:['north','north-east','east','south-east','south','south-west','west','north-west'],moving:(d,k)=>`Clouds moving ${d} · ${k} km/h`,nomove:'No noticeable cloud movement',
- min:m=>`${m} min`,hm:(h,m)=>`${h}h${m?' '+m+'m':''}`,lr:l=>`${l[0].toUpperCase()+l.slice(1)} rain`,langbtn:'עברית',noplace:'No results',title:'Rain forecast — when is the next break?'},
-he:{refresh:'↻ רענן',search:'חפש עיר…',myloc:'📍 המיקום שלי',loading:'טוען…',raining:'יורד גשם עכשיו',dry:'יבש עכשיו',intensity:'עוצמה: ',
- light:'קלה',moderate:'בינונית',heavy:'חזקה',nobrk:'אין הפוגה צפויה',cont:'גשם רצוף',in3:'ב-3 השעות הקרובות',brknow:'עכשיו הפוגה',nextbrk:'ההפוגה הבאה',
- all3:'כל 3 השעות הקרובות',until:'עד ',inn:'בעוד ',lasting:'למשך ',model:' · לפי מודל, פחות מדויק',after:'הגשם אחריה',none:'לא צפוי',
- tl:'3 השעות הקרובות',now:'עכשיו',rain:'גשם',brk:'הפוגה',details:'פרטים: מכ״ם, מקורות ודיוק',you:'● המיקום שלך',
- n1:'בשעה הקרובה התחזית לפי תנועת העננים במכ״ם (RainViewer). אחר כך היא לפי מודל Open-Meteo, כי תנועת העננים מאבדת דיוק (בבדיקה לאחור: ~70% התאמה ל-10 דק׳, ~40% לשעה). הערכה בלבד. כיסוי המכ״ם משתנה בין מדינות.',
- n2:'המיקום נשאר במכשיר ונשלח רק לשירותי המכ״ם והמודל.',
-
- nogps:'לא הצלחנו לזהות את המיקום שלך. חפש עיר למעלה.',stale:m=>`נתוני המכ״ם ישנים (${m} דק׳) — התחזית פחות אמינה.`,err:'שגיאה בטעינת מכ״ם',pick:'בחר מיקום',
- upd:t=>`מעודכן ${t}`,dirs:['צפון','צפון-מזרח','מזרח','דרום-מזרח','דרום','דרום-מערב','מערב','צפון-מערב'],moving:(d,k)=>`עננים נעים ${d} · ${k} קמ״ש`,nomove:'אין תנועת עננים מורגשת',
- min:m=>`${m} דק׳`,hm:(h,m)=>`${h} ש׳${m?' '+m+' דק׳':''}`,lr:l=>`גשם ${l}`,langbtn:'English',noplace:'לא נמצאו תוצאות',title:'חוזה גשם — מתי תהיה הפוגה ומתי גשם'}};
-let L=localStorage.getItem('lang')||((navigator.language||'en').startsWith('he')?'he':'en');
+ min:m=>`${m} min`,hm:(h,m)=>`${h}h${m?' '+m+'m':''}`,lr:l=>`${l[0].toUpperCase()+l.slice(1)} rain`,noplace:'No results',title:'Rain forecast — when is the next break?'}
+};
+const L='en';
 const t=k=>T[L][k];
-function applyLang(){document.documentElement.lang=L;document.documentElement.dir=L==='he'?'rtl':'ltr';document.title=t('title');
-  document.querySelectorAll('[data-i]').forEach(e=>{const v=t(e.dataset.i);e.tagName==='INPUT'?e.placeholder=v:e.textContent=v});$('lang').textContent=t('langbtn')}
+function applyLang(){document.documentElement.lang=L;document.title=t('title');
+  document.querySelectorAll('[data-i]').forEach(e=>{const v=t(e.dataset.i);e.tagName==='INPUT'?e.placeholder=v:e.textContent=v})}
 // returns downsampled dBZ grid (N*N) of a 3x3 tile mosaic
 async function frame(host,path,tx,ty){
   const c=document.createElement('canvas');c.width=c.height=768;const g=c.getContext('2d');
@@ -188,7 +179,7 @@ async function run(){
     for(let m=0;m<=MAXT;m+=STEP){const mw=md&&md[Math.min(11,m/15|0)]>=0.1?15:0;ts.push([m,m>60&&md?mw:Math.max(at(m),mw)])}
     const lvl=v=>t(v<25?'light':v<40?'moderate':'heavy');
     const segs=segment(ts);
-    const clock=m=>new Date(Date.now()+m*6e4).toLocaleTimeString(L==='he'?'he-IL':undefined,{hour:'2-digit',minute:'2-digit'});
+    const clock=m=>new Date(Date.now()+m*6e4).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
     const open=g=>g.end>=MAXT+STEP;
     const dur=g=>open(g)?`${fmt(g.end-g.start)}+`:fmt(g.end-g.start);
     const cur=segs[0],brk=segs.find(g=>!g.w),rain2=brk&&segs.find(g=>g.w&&g.start>brk.start);
@@ -226,7 +217,6 @@ async function search(){const q=$('q').value.trim();if(!q)return;
 $('q').onkeydown=e=>{if(e.key==='Enter')search()};
 $('gps').onclick=()=>{localStorage.removeItem('loc');run()};
 $('ref').onclick=run;
-$('lang').onclick=()=>{L=L==='he'?'en':'he';localStorage.setItem('lang',L);applyLang();run()};
 loadGTM();
 applyLang();
 {const e=selfTest();if(e.length)banner('red','Self-check failed: '+e.join(' | '));else if(location.search.includes('test'))banner('green','Self-check passed ✓')}

@@ -1,6 +1,6 @@
 # whenrain
 
-Short-term rain forecast in the browser, from radar. It reads two recent radar frames, measures which way the clouds move and how fast, then looks "upwind" of your location to estimate when the next break (even 5 minutes) and the next rain will come, for the next 3 hours. UI is in Hebrew (RTL).
+Short-term rain forecast in the browser, from radar, for any city worldwide. It reads two recent radar frames, measures which way the clouds move and how fast, then looks "upwind" of your location to estimate when the next break (even 5 minutes) and the next rain will come, for the next 3 hours.
 
 Single static file, no build, no dependencies: [index.html](index.html).
 
