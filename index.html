@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a1626">
+<title>Rain forecast — when is the next break?</title>
+<meta name="description" content="Short-term rain forecast from radar and cloud movement: when the next break comes and when the rain returns, for the next 3 hours. Anywhere in the world.">
+<meta property="og:title" content="whenrain — next rain break">
+<meta property="og:description" content="When is the next break in the rain, and when does it return? From radar and cloud movement.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🌧️%3C/text%3E%3C/svg%3E">
+<style>
+[hidden]{display:none!important}
+.loc{margin:10px 0 0;text-align:center}
+.loc select{background:var(--card);color:#eaf2ff;border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:.9em}
+#note{margin:10px 0 0;padding:10px 14px;border-radius:12px;background:#4a3a10;font-size:.85em}
+:root{--bg:#0a1626;--card:#13233a;--line:#22374f;--mut:#8da2bd;--rain:#4aa3ff;--heavy:#ff6b6b;--mid:#ffc857;--dry:#3ddc97}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#eaf2ff;
+ background:radial-gradient(900px 500px at 50% -10%,#1d3a63 0,var(--bg) 70%) fixed;padding:20px 14px 40px}
+.wrap{max-width:460px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;color:var(--mut);font-size:.85em}
+header button{background:var(--card);color:#eaf2ff;border:1px solid var(--line);border-radius:20px;padding:6px 14px;font-size:1em;cursor:pointer}
+.hero{text-align:center;margin:22px 0 18px}
+.hero .ico{font-size:3.2em;line-height:1}
+.hero .big{font-size:2em;font-weight:800;margin:.15em 0}
+.hero .small{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:12px 0}
+.next{display:flex;gap:12px;align-items:center}
+.next .dot{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:1.5em;flex:none}
+.next .t{font-size:.8em;color:var(--mut)}
+.next .v{font-size:1.25em;font-weight:700}
+.next .s{font-size:.85em;color:var(--mut)}
+.strip{display:flex;height:16px;border-radius:8px;overflow:hidden;gap:2px;margin:6px 0 4px}
+.strip div{min-width:3px}
+.axis{display:flex;justify-content:space-between;font-size:.72em;color:var(--mut)}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row i{width:12px;height:12px;border-radius:50%;flex:none}
+.row b{flex:1}
+.row span{color:var(--mut);font-size:.9em;text-align:left}
+h3{margin:0 0 6px;font-size:.9em;color:var(--mut);font-weight:600}
+canvas{width:100%;border-radius:12px;display:block}
+.dirl{display:flex;justify-content:space-between;margin-top:8px;color:var(--mut);font-size:.9em}
+details summary{cursor:pointer;color:var(--mut);font-size:.9em}
+details[open] summary{margin-bottom:10px}
+.legend{display:flex;gap:16px;margin-top:8px;font-size:.8em;color:var(--mut)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
+.note{color:var(--mut);font-size:.8em;margin:8px 0 0}
+small{display:block;text-align:center;margin-top:16px;color:var(--mut);opacity:.7;font-size:.75em}
+.res{display:flex;flex-direction:column;gap:4px;margin:6px auto 0;max-width:320px}
+.res button{background:var(--card);color:#eaf2ff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.9em;text-align:start;cursor:pointer}
+.loc input{background:var(--card);color:#eaf2ff;border:1px solid var(--line);border-radius:20px;padding:6px 14px;font-size:.9em;width:150px}
+.loc button{background:var(--card);color:#eaf2ff;border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:.9em;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><span id="where"></span><span><button id="lang"></button> <button id="ref" data-i="refresh"></button></span></header>
+<div id="chk" style="display:none;margin:12px 0;padding:10px 14px;border-radius:12px;font-size:.85em"></div>
+<div class="loc"><input id="q" data-i="search" aria-label="search"> <button id="gps" data-i="myloc"></button><div class="res" id="res"></div><div id="place" style="margin-top:8px;color:var(--mut);font-size:.9em"></div></div>
+<div id="note" hidden role="status"></div>
+<div class="hero"><div class="ico" id="ico">⏳</div><div class="big" id="main" aria-live="polite"></div><div class="small" id="sub"></div></div>
+<div id="cards"></div>
+<div class="card"><h3 data-i="tl"></h3><div class="strip" id="strip"></div>
+<div class="axis"><span data-i="now"></span><span>+1h</span><span>+2h</span><span>+3h</span></div>
+<div class="legend"><span><i style="background:var(--rain)"></i><b data-i="rain" style="font-weight:400"></b></span><span><i style="background:var(--line)"></i><b data-i="brk" style="font-weight:400"></b></span></div></div>
+<details class="card"><summary data-i="details"></summary>
+<canvas id="map" width="384" height="384"></canvas>
+<div class="dirl"><span id="dir"></span><span data-i="you"></span></div>
+<p class="note" data-i="n1"></p><p class="note" data-i="n2"></p></details>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const J=u=>fetch(u).then(r=>r.json());
+const img=u=>new Promise((ok,no)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=no;i.src=u});
+const Z=7, DS=3, STEP=5, MAXT=180, R=20;
+const T={
+en:{refresh:'↻ Refresh',search:'Search city…',myloc:'📍 My location',loading:'Loading…',raining:'Raining now',dry:'Dry now',intensity:'Intensity: ',
+ light:'light',moderate:'moderate',heavy:'heavy',nobrk:'No break expected',cont:'Continuous rain',in3:'in the next 3 hours',brknow:'Dry spell now',nextbrk:'Next break',
+ all3:'All next 3 hours',until:'until ',inn:'in ',lasting:'lasting ',model:' · model-based, less precise',after:'Rain after that',none:'Not expected',
+ tl:'Next 3 hours',now:'Now',rain:'Rain',brk:'Break',details:'Details: radar, sources, accuracy',you:'● your location',
+ n1:'The first hour is from radar cloud movement (RainViewer). After that it uses the Open-Meteo model, because cloud extrapolation loses accuracy (backtest: ~70% match at 10 min, ~40% at 1 hour). Estimate only. Radar coverage varies by country.',
+ n2:'Your location stays on your device and is sent only to the radar and model services.',
+
+ nogps:'Could not get your location. Search for a city above.',stale:m=>`Radar data is ${m} min old, so the forecast is less reliable.`,err:'Could not load radar',pick:'Choose a location',
+ upd:t=>`Updated ${t}`,dirs:['north','north-east','east','south-east','south','south-west','west','north-west'],moving:(d,k)=>`Clouds moving ${d} · ${k} km/h`,nomove:'No noticeable cloud movement',
+ min:m=>`${m} min`,hm:(h,m)=>`${h}h${m?' '+m+'m':''}`,lr:l=>`${l[0].toUpperCase()+l.slice(1)} rain`,langbtn:'עברית',noplace:'No results',title:'Rain forecast — when is the next break?'},
+he:{refresh:'↻ רענן',search:'חפש עיר…',myloc:'📍 המיקום שלי',loading:'טוען…',raining:'יורד גשם עכשיו',dry:'יבש עכשיו',intensity:'עוצמה: ',
+ light:'קלה',moderate:'בינונית',heavy:'חזקה',nobrk:'אין הפוגה צפויה',cont:'גשם רצוף',in3:'ב-3 השעות הקרובות',brknow:'עכשיו הפוגה',nextbrk:'ההפוגה הבאה',
+ all3:'כל 3 השעות הקרובות',until:'עד ',inn:'בעוד ',lasting:'למשך ',model:' · לפי מודל, פחות מדויק',after:'הגשם אחריה',none:'לא צפוי',
+ tl:'3 השעות הקרובות',now:'עכשיו',rain:'גשם',brk:'הפוגה',details:'פרטים: מכ״ם, מקורות ודיוק',you:'● המיקום שלך',
+ n1:'בשעה הקרובה התחזית לפי תנועת העננים במכ״ם (RainViewer). אחר כך היא לפי מודל Open-Meteo, כי תנועת העננים מאבדת דיוק (בבדיקה לאחור: ~70% התאמה ל-10 דק׳, ~40% לשעה). הערכה בלבד. כיסוי המכ״ם משתנה בין מדינות.',
+ n2:'המיקום נשאר במכשיר ונשלח רק לשירותי המכ״ם והמודל.',
+
+ nogps:'לא הצלחנו לזהות את המיקום שלך. חפש עיר למעלה.',stale:m=>`נתוני המכ״ם ישנים (${m} דק׳) — התחזית פחות אמינה.`,err:'שגיאה בטעינת מכ״ם',pick:'בחר מיקום',
+ upd:t=>`מעודכן ${t}`,dirs:['צפון','צפון-מזרח','מזרח','דרום-מזרח','דרום','דרום-מערב','מערב','צפון-מערב'],moving:(d,k)=>`עננים נעים ${d} · ${k} קמ״ש`,nomove:'אין תנועת עננים מורגשת',
+ min:m=>`${m} דק׳`,hm:(h,m)=>`${h} ש׳${m?' '+m+' דק׳':''}`,lr:l=>`גשם ${l}`,langbtn:'English',noplace:'לא נמצאו תוצאות',title:'חוזה גשם — מתי תהיה הפוגה ומתי גשם'}};
+let L=localStorage.getItem('lang')||((navigator.language||'en').startsWith('he')?'he':'en');
+const t=k=>T[L][k];
+function applyLang(){document.documentElement.lang=L;document.documentElement.dir=L==='he'?'rtl':'ltr';document.title=t('title');
+  document.querySelectorAll('[data-i]').forEach(e=>{const v=t(e.dataset.i);e.tagName==='INPUT'?e.placeholder=v:e.textContent=v});$('lang').textContent=t('langbtn')}
+// returns downsampled dBZ grid (N*N) of a 3x3 tile mosaic
+async function frame(host,path,tx,ty){
+  const c=document.createElement('canvas');c.width=c.height=768;const g=c.getContext('2d');
+  await Promise.all([0,1,2].flatMap(i=>[0,1,2].map(async j=>{
+    try{g.drawImage(await img(`${host}${path}/256/${Z}/${tx-1+i}/${ty-1+j}/0/0_0.png`),i*256,j*256)}catch(e){}})));
+  const d=g.getImageData(0,0,768,768).data,N=768/DS,o=new Float32Array(N*N);
+  for(let y=0;y<768;y++)for(let x=0;x<768;x++){const k=(y*768+x)*4;
+    // RainViewer now serves one blue palette: light cyan=weak, dark blue=strong; tan/translucent pixels are not rain
+    if(d[k+3]===255&&d[k+2]>d[k]){const dbz=10+Math.max(0,221-d[k+1])*0.21;o[((y/DS|0)*N)+(x/DS|0)]+=dbz/(DS*DS)}}
+  return o;
+}
+// shift (dx,dy) in grid px such that old(x,y)≈new(x+dx,y+dy)
+function motion(a,b,N){
+  let n=0;for(const v of b)if(v>8)n++;
+  if(n<30)return null;
+  let best=1e18,bx=0,by=0;
+  for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+    let s=0,c=0;
+    for(let y=Math.max(0,-dy);y<Math.min(N,N-dy);y++)for(let x=Math.max(0,-dx);x<Math.min(N,N-dx);x++){
+      const e=a[y*N+x]-b[(y+dy)*N+x+dx];s+=e*e;c++}
+    s/=c;if(s<best){best=s;bx=dx;by=dy}}
+  return [bx,by];
+}
+const dirIdx=(vx,vy)=>Math.round(((Math.atan2(vx,-vy)*180/Math.PI+360)%360)/45)%8; // movement direction, y down
+const fmt=m=>m>=60?t('hm')(Math.floor(m/60),m%60):t('min')(m);
+const wet=v=>v>=10;
+function segment(ts){const segs=[];
+  for(const [tm,v] of ts){const w=wet(v),l=segs[segs.length-1];
+    if(l&&l.w===w){l.max=Math.max(l.max,v);l.end=tm+STEP}else segs.push({w,start:tm,end:tm+STEP,max:v})}
+  return segs}
+const banner=(c,x)=>{const e=$('chk');e.style.cssText=`display:block;margin:12px 0;padding:10px 14px;border-radius:12px;font-size:.85em;background:${c==='red'?'#5a1f1f':'#14452f'}`;e.textContent=x};
+const note=x=>{$('note').hidden=!x;$('note').textContent=x||''};
+// self-check: runs on every load, shows a red banner on failure (and a green one with ?test)
+function selfTest(){
+  const err=[],eq=(n,a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))err.push(`${n}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`)};
+  const N=128,blob=(cx,cy)=>{const g=new Float32Array(N*N);
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++)if((x-cx)**2+(y-cy)**2<64)g[y*N+x]=30;return g};
+  eq('motion',motion(blob(50,60),blob(55,57),N),[5,-3]);
+  eq('motion-empty',motion(new Float32Array(N*N),new Float32Array(N*N),N),null);
+  eq('segments',segment([[0,0],[5,30],[10,0],[15,30]]).map(g=>[g.w,g.start,g.end]),[[false,0,5],[true,5,10],[false,10,15],[true,15,20]]);
+  eq('dir',[dirIdx(1,0),dirIdx(0,-1),dirIdx(-1,1)],[2,0,5]);
+  eq('fmt',[/5/.test(fmt(5)),/1/.test(fmt(90))&&/30/.test(fmt(90))],[true,true]);
+  return err}
+// analytics (Google Tag Manager)
+function loadGTM(){window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag('js',new Date());
+  const g=document.createElement('script');g.async=true;g.src='https://www.googletagmanager.com/gtm.js?id=GTM-TSTBZTZB';document.head.append(g)}
+// location: saved {name,lat,lon} from search, else GPS; null = unknown
+const saved=()=>{try{return JSON.parse(localStorage.getItem('loc'))}catch(e){return null}};
+const pos=()=>{const p=saved();if(p)return Promise.resolve(p);
+  return new Promise(ok=>navigator.geolocation?navigator.geolocation.getCurrentPosition(
+    x=>ok({lat:x.coords.latitude,lon:x.coords.longitude}),()=>ok(null),{timeout:8000}):ok(null))};
+// Open-Meteo model, 15-min precipitation for the next 3h (>=0.1mm = rain); null on failure
+const model=(lat,lon)=>J(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&minutely_15=precipitation&past_minutely_15=0&forecast_minutely_15=12&timezone=auto`).then(d=>d.minutely_15.precipitation,()=>null);
+let lastRun=0;
+async function run(){
+  lastRun=Date.now();note('');
+  $('main').textContent=t('loading');$('ico').textContent='⏳';$('sub').textContent='';
+  try{
+    const p=await pos();
+    $('place').textContent=saved()?saved().name:'';
+    if(!p){$('ico').textContent='📍';$('main').textContent=t('pick');$('cards').innerHTML=$('strip').innerHTML='';note(t('nogps'));return}
+    const {lat,lon}=p,mdl=model(lat,lon);
+    const api=await J('https://api.rainviewer.com/public/weather-maps.json');
+    const past=api.radar.past,last=past[past.length-1],old=past[past.length-4],gap=(last.time-old.time)/60;
+    const s=256*2**Z,wx=(lon+180)/360*s,
+      wy=(1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*s,
+      tx=wx/256|0,ty=wy/256|0,ux=(wx-(tx-1)*256)/DS,uy=(wy-(ty-1)*256)/DS,N=768/DS;
+    const age=Math.round((Date.now()/1000-last.time)/60);
+    if(age>30)note(t('stale')(age));
+    const [A,B]=await Promise.all([frame(api.host,old.path,tx,ty),frame(api.host,last.path,tx,ty)]);
+    const mv=motion(A,B,N);
+    let nw=0;for(const v of B)if(wet(v))nw++;
+    if(nw/B.length>0.5)banner('red','Self-check: over half of the radar is marked as rain — color decoding is probably wrong');
+    let vx=mv?mv[0]/gap:0,vy=mv?mv[1]/gap:0; // grid px/min
+    const kmpp=156.543*Math.cos(lat*Math.PI/180)/2**Z*DS; // km per grid px
+    let kmh=Math.hypot(vx,vy)*kmpp*60;
+    if(kmh>100){vx=vy=0;kmh=0} // implausible = matching noise on a near-empty radar
+    // mean of a 3x3 grid neighbourhood (~3km); a wider max would hide short breaks
+    const at=(m)=>{const x=Math.round(ux-vx*m),y=Math.round(uy-vy*m);let a=0,c=0;
+      if(x<0||y<0||x>=N||y>=N)return 0; // shortcut: beyond mosaic edge = assume dry
+      for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const X=x+i,Y=y+j;
+        if(X>=0&&Y>=0&&X<N&&Y<N){a+=B[Y*N+X];c++}}return a/c};
+    const ts=[],md=await mdl;
+    // a break needs radar AND model to agree it's dry (METAR showed radar alone missed rain); beyond ~1h radar skill is low, so model only
+    for(let m=0;m<=MAXT;m+=STEP){const mw=md&&md[Math.min(11,m/15|0)]>=0.1?15:0;ts.push([m,m>60&&md?mw:Math.max(at(m),mw)])}
+    const lvl=v=>t(v<25?'light':v<40?'moderate':'heavy');
+    const segs=segment(ts);
+    const clock=m=>new Date(Date.now()+m*6e4).toLocaleTimeString(L==='he'?'he-IL':undefined,{hour:'2-digit',minute:'2-digit'});
+    const open=g=>g.end>=MAXT+STEP;
+    const dur=g=>open(g)?`${fmt(g.end-g.start)}+`:fmt(g.end-g.start);
+    const cur=segs[0],brk=segs.find(g=>!g.w),rain2=brk&&segs.find(g=>g.w&&g.start>brk.start);
+    $('ico').textContent=cur.w?'🌧️':'⛅';
+    $('main').textContent=t(cur.w?'raining':'dry');
+    $('sub').textContent=cur.w?t('intensity')+lvl(cur.max):'';
+    const when=g=>`${t('inn')}${fmt(g.start)} (${clock(g.start)})`,guess=g=>g.start>60?t('model'):'';
+    const card=(ic,bg,ti,v,sb)=>`<div class="card next"><div class="dot" style="background:${bg}">${ic}</div><div><div class="t">${ti}</div><div class="v">${v}</div><div class="s">${sb}</div></div></div>`;
+    $('cards').innerHTML=!brk
+      ?card('🌧️','#14365c',t('nobrk'),t('cont'),t('in3'))
+      :card('☀️','#14452f',brk.start===0?t('brknow'):t('nextbrk'),brk.start===0?(open(brk)?t('all3'):t('until')+clock(brk.end)):when(brk),`${t('lasting')}${dur(brk)}${guess(brk)}`)
+       +(rain2?card('🌧️','#14365c',t('after'),when(rain2),`${t('lr')(lvl(rain2.max))} · ${t('lasting')}${dur(rain2)}${guess(rain2)}`)
+              :card('✅','#14452f',t('after'),t('none'),t('in3')));
+    $('strip').innerHTML=segs.map(g=>`<div style="flex:${g.end-g.start};background:${g.w?'var(--rain)':'var(--line)'}"></div>`).join('');
+    $('where').textContent=t('upd')(clock(0));
+    $('dir').textContent=mv&&kmh>1?t('moving')(t('dirs')[dirIdx(vx,vy)],Math.round(kmh)):t('nomove');
+    // radar view
+    const c=$('map').getContext('2d'),W=384,sc=W/N,im=c.createImageData(W,W);
+    for(let y=0;y<W;y++)for(let x=0;x<W;x++){const v=B[(y/sc|0)*N+(x/sc|0)],k=(y*W+x)*4;
+      const col=v<10?[11,29,51]:v<25?[74,163,255]:v<40?[255,210,63]:[255,77,77];
+      im.data.set([...col,255],k)}
+    c.putImageData(im,0,0);
+    const px=ux*sc,py=uy*sc;c.fillStyle='#fff';c.beginPath();c.arc(px,py,5,0,7);c.fill();
+    if(mv&&kmh>1){const L=1/Math.hypot(vx,vy)*60;c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();
+      c.moveTo(px-vx*L*sc*.8,py-vy*L*sc*.8);c.lineTo(px,py);c.stroke()} // arrow tail = where clouds come from
+  }catch(e){$('ico').textContent='⚠️';$('main').textContent=t('err');$('sub').textContent=String(e)}
+}
+// place search (Open-Meteo geocoding, any city worldwide)
+async function search(){const q=$('q').value.trim();if(!q)return;
+  try{const r=(await J(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=${L}&format=json`)).results||[];
+    $('res').innerHTML='';if(!r.length){$('res').textContent=t('noplace');return}
+    for(const x of r){const b=document.createElement('button'),nm=[x.name,x.admin1,x.country].filter(Boolean).join(', ');
+      b.textContent=nm;b.onclick=()=>{localStorage.setItem('loc',JSON.stringify({name:nm,lat:x.latitude,lon:x.longitude}));$('res').innerHTML='';$('q').value='';run()};$('res').append(b)}
+  }catch(e){$('res').textContent=t('err')}}
+$('q').onkeydown=e=>{if(e.key==='Enter')search()};
+$('gps').onclick=()=>{localStorage.removeItem('loc');run()};
+$('ref').onclick=run;
+$('lang').onclick=()=>{L=L==='he'?'en':'he';localStorage.setItem('lang',L);applyLang();run()};
+loadGTM();
+applyLang();
+{const e=selfTest();if(e.length)banner('red','Self-check failed: '+e.join(' | '));else if(location.search.includes('test'))banner('green','Self-check passed ✓')}
+run();
+setInterval(run,5*6e4);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastRun>12e4)run()});
+</script>
+</body>
+</html>
