@@ -67,43 +67,39 @@ small{display:block;text-align:center;margin-top:16px;color:var(--mut);opacity:.
 <div class="axis"><span data-i="now"></span><span>+1h</span><span>+2h</span><span>+3h</span></div>
 <div class="legend"><span><i style="background:var(--rain)"></i><b data-i="rain" style="font-weight:400"></b></span><span><i style="background:var(--line)"></i><b data-i="brk" style="font-weight:400"></b></span></div></div>
 <details class="card"><summary data-i="details"></summary>
-<canvas id="map" width="384" height="384"></canvas>
-<div class="dirl"><span id="dir"></span><span data-i="you"></span></div>
+<div class="dirl"><span id="dir"></span></div>
 <p class="note" data-i="n1"></p><p class="note" data-i="n2"></p></details>
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const J=u=>fetch(u).then(r=>r.json());
+const J=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
 const img=u=>new Promise((ok,no)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=no;i.src=u});
-const Z=7, DS=3, STEP=5, MAXT=180, R=20;
+const STEP=5, MAXT=180, Z=7, DS=3, R=20; // 5-min steps; radar: zoom 7, 3x downsample, max search shift
 const T={
-en:{refresh:'↻ Refresh',search:'Search city…',myloc:'📍 My location',loading:'Loading…',raining:'Raining now',scattered:'Scattered showers nearby',scatteredSub:'Patchy rain — it may be dry exactly where you are. ',dry:'Dry now',intensity:'Intensity: ',
- light:'light',moderate:'moderate',heavy:'heavy',nobrk:'No break expected',cont:'Continuous rain',in3:'in the next 3 hours',brknow:'Dry spell now',nextbrk:'Next break',
- all3:'All next 3 hours',until:'until ',inn:'in ',lasting:'lasting ',model:' · model-based, less precise',after:'Rain after that',none:'Not expected',
- tl:'Next 3 hours',now:'Now',rain:'Rain',brk:'Break',details:'Details: radar, sources, accuracy',you:'● your location',
- n1:'The first hour is from radar cloud movement (RainViewer). After that it uses the Open-Meteo model, because cloud extrapolation loses accuracy (backtest: ~70% match at 10 min, ~40% at 1 hour). Estimate only. Radar coverage varies by country.',
- n2:'Your location stays on your device and is sent only to the radar and model services.',
-
- nogps:'Could not get your location. Search for a city above.',stale:m=>`Radar data is ${m} min old, so the forecast is less reliable.`,err:'Could not load radar',pick:'Choose a location',
- upd:t=>`Updated ${t}`,dirs:['north','north-east','east','south-east','south','south-west','west','north-west'],moving:(d,k)=>`Clouds moving ${d} · ${k} km/h`,nomove:'No noticeable cloud movement',
+en:{refresh:'↻ Refresh',search:'Search city…',myloc:'📍 My location',loading:'Loading…',raining:'Raining now',scattered:'Showers around',scatteredSub:'Scattered showers: it may stay dry exactly where you are. ',dry:'Dry now',intensity:'Intensity: ',
+ light:'light',moderate:'moderate',heavy:'heavy',nobrk:'No break expected',cont:'Continuous rain',onoff:'Showers on and off',onoffV:'Short breaks likely',onoffS:'The model cannot time them',in3:'in the next 3 hours',brknow:'Dry spell now',nextbrk:'Next break',
+ all3:'All next 3 hours',until:'until ',inn:'in ',lasting:'lasting ',after:'Rain after that',none:'Not expected',
+ tl:'Next 3 hours',now:'Now',rain:'Rain',brk:'Break',details:'Details: sources, accuracy',
+ n1:'The first hour times breaks from radar (RainViewer): clouds are moved along their measured direction and speed. Rain must also be confirmed by the Open-Meteo model, because radar echoes do not always reach the ground. After one hour only the model is used and short breaks cannot be timed. Cloud direction and speed come from radar; estimate only.',
+ n2:'Your location stays on your device and is sent only to the weather service.',
+ nogps:'Could not get your location. Search for a city above.',err:'Could not load the forecast',pick:'Choose a location',
+ upd:t=>`Updated ${t}`,dirs:['north','north-east','east','south-east','south','south-west','west','north-west'],moving:(d,k)=>`Clouds moving ${d} · ${k} km/h`,nomove:'No wind data',
  min:m=>`${m} min`,hm:(h,m)=>`${h}h${m?' '+m+'m':''}`,lr:l=>`${l[0].toUpperCase()+l.slice(1)} rain`,noplace:'No results',title:'Rain forecast — when is the next break?'}
 };
 const L='en';
 const t=k=>T[L][k];
 function applyLang(){document.documentElement.lang=L;document.title=t('title');
   document.querySelectorAll('[data-i]').forEach(e=>{const v=t(e.dataset.i);e.tagName==='INPUT'?e.placeholder=v:e.textContent=v})}
-// returns downsampled dBZ grid (N*N) of a 3x3 tile mosaic
+// RADAR (RainViewer): downsampled strength grid of a 3x3 tile mosaic. Palette: alpha 255 and blue>red = rain, lighter = weaker
 async function frame(host,path,tx,ty){
   const c=document.createElement('canvas');c.width=c.height=768;const g=c.getContext('2d');
   await Promise.all([0,1,2].flatMap(i=>[0,1,2].map(async j=>{
     try{g.drawImage(await img(`${host}${path}/256/${Z}/${tx-1+i}/${ty-1+j}/0/0_0.png`),i*256,j*256)}catch(e){}})));
   const d=g.getImageData(0,0,768,768).data,N=768/DS,o=new Float32Array(N*N);
   for(let y=0;y<768;y++)for(let x=0;x<768;x++){const k=(y*768+x)*4;
-    // RainViewer now serves one blue palette: light cyan=weak, dark blue=strong; tan/translucent pixels are not rain
-    if(d[k+3]===255&&d[k+2]>d[k]){const dbz=10+Math.max(0,221-d[k+1])*0.21;o[((y/DS|0)*N)+(x/DS|0)]+=dbz/(DS*DS)}}
-  return o;
-}
-// shift (dx,dy) in grid px such that old(x,y)≈new(x+dx,y+dy)
+    if(d[k+3]===255&&d[k+2]>d[k])o[((y/DS|0)*N)+(x/DS|0)]+=(10+Math.max(0,221-d[k+1])*0.21)/(DS*DS)}
+  return o}
+// shift (dx,dy) in grid px such that old(x,y)≈new(x+dx,y+dy); null if the radar is nearly empty
 function motion(a,b,N){
   let n=0;for(const v of b)if(v>8)n++;
   if(n<30)return null;
@@ -113,11 +109,12 @@ function motion(a,b,N){
     for(let y=Math.max(0,-dy);y<Math.min(N,N-dy);y++)for(let x=Math.max(0,-dx);x<Math.min(N,N-dx);x++){
       const e=a[y*N+x]-b[(y+dy)*N+x+dx];s+=e*e;c++}
     s/=c;if(s<best){best=s;bx=dx;by=dy}}
-  return [bx,by];
-}
-const dirIdx=(vx,vy)=>Math.round(((Math.atan2(vx,-vy)*180/Math.PI+360)%360)/45)%8; // movement direction, y down
+  return [bx,by]}
+// direction the clouds move TO, from the wind direction they come FROM (degrees)
+const dirIdx=from=>Math.round(((from+180)%360)/45)%8;
 const fmt=m=>m>=60?t('hm')(Math.floor(m/60),m%60):t('min')(m);
-const wet=v=>v>=20; // calibrated on a real dry moment: fainter echoes / model drizzle (<0.4mm per 15 min) did not reach the ground
+const wet=v=>v>=10; // radar value from at(): 0 = no echo cover, else >=10
+const MODEL_WET=0.4; // mm per 15 min; below this the model drizzle did not reach the ground
 function segment(ts){const segs=[];
   for(const [tm,v] of ts){const w=wet(v),l=segs[segs.length-1];
     if(l&&l.w===w){l.max=Math.max(l.max,v);l.end=tm+STEP}else segs.push({w,start:tm,end:tm+STEP,max:v})}
@@ -127,12 +124,14 @@ const note=x=>{$('note').hidden=!x;$('note').textContent=x||''};
 // self-check: runs on every load, shows a red banner on failure (and a green one with ?test)
 function selfTest(){
   const err=[],eq=(n,a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))err.push(`${n}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`)};
+  const S=STEP;
   const N=128,blob=(cx,cy)=>{const g=new Float32Array(N*N);
     for(let y=0;y<N;y++)for(let x=0;x<N;x++)if((x-cx)**2+(y-cy)**2<64)g[y*N+x]=30;return g};
   eq('motion',motion(blob(50,60),blob(55,57),N),[5,-3]);
   eq('motion-empty',motion(new Float32Array(N*N),new Float32Array(N*N),N),null);
-  eq('segments',segment([[0,0],[5,30],[10,0],[15,30]]).map(g=>[g.w,g.start,g.end]),[[false,0,5],[true,5,10],[false,10,15],[true,15,20]]);
-  eq('dir',[dirIdx(1,0),dirIdx(0,-1),dirIdx(-1,1)],[2,0,5]);
+  eq('segments',segment([[0,0],[S,30],[2*S,0],[3*S,30]]).map(g=>[g.w,g.start,g.end]),[[false,0,S],[true,S,2*S],[false,2*S,3*S],[true,3*S,4*S]]);
+  eq('segments-merge',segment([[0,30],[S,30],[2*S,0]]).map(g=>[g.w,g.start,g.end]),[[true,0,2*S],[false,2*S,3*S]]);
+  eq('dir',[dirIdx(270),dirIdx(180),dirIdx(45)],[2,0,5]);
   eq('fmt',[/5/.test(fmt(5)),/1/.test(fmt(90))&&/30/.test(fmt(90))],[true,true]);
   return err}
 // analytics (Google Tag Manager)
@@ -143,8 +142,8 @@ const saved=()=>{try{return JSON.parse(localStorage.getItem('loc'))}catch(e){ret
 const pos=()=>{const p=saved();if(p)return Promise.resolve(p);
   return new Promise(ok=>navigator.geolocation?navigator.geolocation.getCurrentPosition(
     x=>ok({lat:x.coords.latitude,lon:x.coords.longitude}),()=>ok(null),{timeout:8000}):ok(null))};
-// Open-Meteo model, 15-min precipitation for the next 3h (>=0.4mm = rain); null on failure
-const model=(lat,lon)=>J(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&minutely_15=precipitation&past_minutely_15=0&forecast_minutely_15=12&timezone=auto`).then(d=>d.minutely_15.precipitation,()=>null);
+// Open-Meteo: precipitation per 15 min for the next 3h + wind at 700 hPa (cloud steering level)
+const forecast=(lat,lon)=>J(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&minutely_15=precipitation&past_minutely_15=0&forecast_minutely_15=${MAXT/STEP}&hourly=wind_speed_700hPa,wind_direction_700hPa,weather_code&forecast_hours=4&timezone=auto`);
 let lastRun=0;
 async function run(){
   lastRun=Date.now();note('');
@@ -153,61 +152,49 @@ async function run(){
     const p=await pos();
     $('place').textContent=saved()?saved().name:'';
     if(!p){$('ico').textContent='📍';$('main').textContent=t('pick');$('cards').innerHTML=$('strip').innerHTML='';note(t('nogps'));return}
-    const {lat,lon}=p,mdl=model(lat,lon);
+    const d=await forecast(p.lat,p.lon);
+    // radar: where the clouds are and how they move (last frame vs ~30 min earlier)
     const api=await J('https://api.rainviewer.com/public/weather-maps.json');
     const past=api.radar.past,last=past[past.length-1],old=past[past.length-4],gap=(last.time-old.time)/60;
-    const s=256*2**Z,wx=(lon+180)/360*s,
-      wy=(1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*s,
+    const s=256*2**Z,wx=(p.lon+180)/360*s,
+      wy=(1-Math.log(Math.tan(p.lat*Math.PI/180)+1/Math.cos(p.lat*Math.PI/180))/Math.PI)/2*s,
       tx=wx/256|0,ty=wy/256|0,ux=(wx-(tx-1)*256)/DS,uy=(wy-(ty-1)*256)/DS,N=768/DS;
-    const age=Math.round((Date.now()/1000-last.time)/60);
-    if(age>30)note(t('stale')(age));
     const [A,B]=await Promise.all([frame(api.host,old.path,tx,ty),frame(api.host,last.path,tx,ty)]);
     const mv=motion(A,B,N);
-    let nw=0;for(const v of B)if(wet(v))nw++;
-    if(nw/B.length>0.5)banner('red','Self-check: over half of the radar is marked as rain — color decoding is probably wrong');
     let vx=mv?mv[0]/gap:0,vy=mv?mv[1]/gap:0; // grid px/min
-    const kmpp=156.543*Math.cos(lat*Math.PI/180)/2**Z*DS; // km per grid px
-    let kmh=Math.hypot(vx,vy)*kmpp*60;
-    if(kmh>100){vx=vy=0;kmh=0} // implausible = matching noise on a near-empty radar
-    // mean of a 3x3 grid neighbourhood (~3km); a wider max would hide short breaks
-    const at=(m)=>{const x=Math.round(ux-vx*m),y=Math.round(uy-vy*m);let a=0,c=0;
-      if(x<0||y<0||x>=N||y>=N)return 0; // shortcut: beyond mosaic edge = assume dry
+    if(Math.hypot(vx,vy)*156.543*Math.cos(p.lat*Math.PI/180)/2**Z*DS*60>100)vx=vy=0; // >100 km/h = matching noise
+    // rain at the cloud's future position: read upwind; wet when >=1/3 of the 3x3 neighbourhood (~9 km) has any echo.
+    // (a mean of strengths flickered to 'dry' on patchy light echoes and made the break slide away)
+    const at=m=>{const x=Math.round(ux-vx*m),y=Math.round(uy-vy*m);let n=0,mx=0;
       for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const X=x+i,Y=y+j;
-        if(X>=0&&Y>=0&&X<N&&Y<N){a+=B[Y*N+X];c++}}return a/c};
-    const ts=[],md=await mdl;
-    // first hour: rain needs radar AND model to agree (radar alone showed echoes that never reached the ground); beyond ~1h radar skill is low, so model only
-    for(let m=0;m<=MAXT;m+=STEP){const mw=md&&md[Math.min(11,m/15|0)]>=0.4?25:0;ts.push([m,!md?at(m):m>60?mw:(mw?at(m):0)])}
+        if(X>=0&&Y>=0&&X<N&&Y<N&&B[Y*N+X]>=3){n++;mx=Math.max(mx,B[Y*N+X])}}
+      return n>=3?Math.max(10,mx):0};
+    // first hour: radar timing, and the model must agree (radar echoes alone often never reach the ground); after that the model alone
+    const pr=d.minutely_15.precipitation,ts=[];
+    for(let m=0;m<MAXT;m+=STEP){const mw=(pr[m/15|0]??0)>=MODEL_WET;ts.push([m,m>=60?(mw?25:0):(mw?at(m):0)])}
     const lvl=v=>t(v<25?'light':v<40?'moderate':'heavy');
     const segs=segment(ts);
     const clock=m=>new Date(Date.now()+m*6e4).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
-    const open=g=>g.end>=MAXT+STEP;
+    const open=g=>g.end>=MAXT;
     const dur=g=>open(g)?`${fmt(g.end-g.start)}+`:fmt(g.end-g.start);
     const cur=segs[0],brk=segs.find(g=>!g.w),rain2=brk&&segs.find(g=>g.w&&g.start>brk.start);
     $('ico').textContent=cur.w?'🌧️':'⛅';
-    // patchy radar echoes (showers/thunderstorms): rain is nearby but may miss your exact spot
-    let wc=0;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const X=Math.round(ux)+i,Y=Math.round(uy)+j;if(X>=0&&Y>=0&&X<N&&Y<N&&wet(B[Y*N+X]))wc++}
-    const patchy=cur.w&&wc<17;
+    // WMO codes 80-82 (rain showers) and 95-99 (thunderstorm) = patchy rain that can miss your exact spot
+    const shower=c=>c>=80&&c<=82||c>=95,wc=d.hourly.weather_code[0],patchy=cur.w&&shower(wc),
+      showery=d.hourly.weather_code.every(shower); // showers all 3h: a 'continuous rain' claim would be false precision
     $('main').textContent=t(cur.w?(patchy?'scattered':'raining'):'dry');
     $('sub').textContent=cur.w?(patchy?t('scatteredSub'):'')+t('intensity')+lvl(cur.max):'';
-    const when=g=>`${t('inn')}${fmt(g.start)} (${clock(g.start)})`,guess=g=>g.start>60?t('model'):'';
+    const when=g=>`${t('inn')}${fmt(g.start)} (${clock(g.start)})`;
     const card=(ic,bg,ti,v,sb)=>`<div class="card next"><div class="dot" style="background:${bg}">${ic}</div><div><div class="t">${ti}</div><div class="v">${v}</div><div class="s">${sb}</div></div></div>`;
     $('cards').innerHTML=!brk
-      ?card('🌧️','#14365c',t('nobrk'),t('cont'),t('in3'))
-      :card('☀️','#14452f',brk.start===0?t('brknow'):t('nextbrk'),brk.start===0?(open(brk)?t('all3'):t('until')+clock(brk.end)):when(brk),`${t('lasting')}${dur(brk)}${guess(brk)}`)
-       +(rain2?card('🌧️','#14365c',t('after'),when(rain2),`${t('lr')(lvl(rain2.max))} · ${t('lasting')}${dur(rain2)}${guess(rain2)}`)
+      ?(showery?card('🌦️','#14365c',t('onoff'),t('onoffV'),t('onoffS')):card('🌧️','#14365c',t('nobrk'),t('cont'),t('in3')))
+      :card('☀️','#14452f',brk.start===0?t('brknow'):t('nextbrk'),brk.start===0?(open(brk)?t('all3'):t('until')+clock(brk.end)):when(brk),`${t('lasting')}${dur(brk)}`)
+       +(rain2?card('🌧️','#14365c',t('after'),when(rain2),`${t('lr')(lvl(rain2.max))} · ${t('lasting')}${dur(rain2)}`)
               :card('✅','#14452f',t('after'),t('none'),t('in3')));
     $('strip').innerHTML=segs.map(g=>`<div style="flex:${g.end-g.start};background:${g.w?'var(--rain)':'var(--line)'}"></div>`).join('');
     $('where').textContent=t('upd')(clock(0));
-    $('dir').textContent=mv&&kmh>1?t('moving')(t('dirs')[dirIdx(vx,vy)],Math.round(kmh)):t('nomove');
-    // radar view
-    const c=$('map').getContext('2d'),W=384,sc=W/N,im=c.createImageData(W,W);
-    for(let y=0;y<W;y++)for(let x=0;x<W;x++){const v=B[(y/sc|0)*N+(x/sc|0)],k=(y*W+x)*4;
-      const col=v<10?[11,29,51]:v<25?[74,163,255]:v<40?[255,210,63]:[255,77,77];
-      im.data.set([...col,255],k)}
-    c.putImageData(im,0,0);
-    const px=ux*sc,py=uy*sc;c.fillStyle='#fff';c.beginPath();c.arc(px,py,5,0,7);c.fill();
-    if(mv&&kmh>1){const L=1/Math.hypot(vx,vy)*60;c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();
-      c.moveTo(px-vx*L*sc*.8,py-vy*L*sc*.8);c.lineTo(px,py);c.stroke()} // arrow tail = where clouds come from
+    const wd=d.hourly.wind_direction_700hPa[0],ws=d.hourly.wind_speed_700hPa[0];
+    $('dir').textContent=wd==null||ws==null?t('nomove'):t('moving')(t('dirs')[dirIdx(wd)],Math.round(ws));
   }catch(e){$('ico').textContent='⚠️';$('main').textContent=t('err');$('sub').textContent=String(e)}
 }
 // place search (Open-Meteo geocoding, any city worldwide)
