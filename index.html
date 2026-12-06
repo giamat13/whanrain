@@ -77,7 +77,7 @@ const J=u=>fetch(u).then(r=>r.json());
 const img=u=>new Promise((ok,no)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=no;i.src=u});
 const Z=7, DS=3, STEP=5, MAXT=180, R=20;
 const T={
-en:{refresh:'↻ Refresh',search:'Search city…',myloc:'📍 My location',loading:'Loading…',raining:'Raining now',dry:'Dry now',intensity:'Intensity: ',
+en:{refresh:'↻ Refresh',search:'Search city…',myloc:'📍 My location',loading:'Loading…',raining:'Raining now',scattered:'Scattered showers nearby',scatteredSub:'Patchy rain — it may be dry exactly where you are. ',dry:'Dry now',intensity:'Intensity: ',
  light:'light',moderate:'moderate',heavy:'heavy',nobrk:'No break expected',cont:'Continuous rain',in3:'in the next 3 hours',brknow:'Dry spell now',nextbrk:'Next break',
  all3:'All next 3 hours',until:'until ',inn:'in ',lasting:'lasting ',model:' · model-based, less precise',after:'Rain after that',none:'Not expected',
  tl:'Next 3 hours',now:'Now',rain:'Rain',brk:'Break',details:'Details: radar, sources, accuracy',you:'● your location',
@@ -117,7 +117,7 @@ function motion(a,b,N){
 }
 const dirIdx=(vx,vy)=>Math.round(((Math.atan2(vx,-vy)*180/Math.PI+360)%360)/45)%8; // movement direction, y down
 const fmt=m=>m>=60?t('hm')(Math.floor(m/60),m%60):t('min')(m);
-const wet=v=>v>=10;
+const wet=v=>v>=20; // calibrated on a real dry moment: fainter echoes / model drizzle (<0.4mm per 15 min) did not reach the ground
 function segment(ts){const segs=[];
   for(const [tm,v] of ts){const w=wet(v),l=segs[segs.length-1];
     if(l&&l.w===w){l.max=Math.max(l.max,v);l.end=tm+STEP}else segs.push({w,start:tm,end:tm+STEP,max:v})}
@@ -143,7 +143,7 @@ const saved=()=>{try{return JSON.parse(localStorage.getItem('loc'))}catch(e){ret
 const pos=()=>{const p=saved();if(p)return Promise.resolve(p);
   return new Promise(ok=>navigator.geolocation?navigator.geolocation.getCurrentPosition(
     x=>ok({lat:x.coords.latitude,lon:x.coords.longitude}),()=>ok(null),{timeout:8000}):ok(null))};
-// Open-Meteo model, 15-min precipitation for the next 3h (>=0.1mm = rain); null on failure
+// Open-Meteo model, 15-min precipitation for the next 3h (>=0.4mm = rain); null on failure
 const model=(lat,lon)=>J(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&minutely_15=precipitation&past_minutely_15=0&forecast_minutely_15=12&timezone=auto`).then(d=>d.minutely_15.precipitation,()=>null);
 let lastRun=0;
 async function run(){
@@ -175,8 +175,8 @@ async function run(){
       for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const X=x+i,Y=y+j;
         if(X>=0&&Y>=0&&X<N&&Y<N){a+=B[Y*N+X];c++}}return a/c};
     const ts=[],md=await mdl;
-    // a break needs radar AND model to agree it's dry (METAR showed radar alone missed rain); beyond ~1h radar skill is low, so model only
-    for(let m=0;m<=MAXT;m+=STEP){const mw=md&&md[Math.min(11,m/15|0)]>=0.1?15:0;ts.push([m,m>60&&md?mw:Math.max(at(m),mw)])}
+    // first hour: rain needs radar AND model to agree (radar alone showed echoes that never reached the ground); beyond ~1h radar skill is low, so model only
+    for(let m=0;m<=MAXT;m+=STEP){const mw=md&&md[Math.min(11,m/15|0)]>=0.4?25:0;ts.push([m,!md?at(m):m>60?mw:(mw?at(m):0)])}
     const lvl=v=>t(v<25?'light':v<40?'moderate':'heavy');
     const segs=segment(ts);
     const clock=m=>new Date(Date.now()+m*6e4).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
@@ -184,8 +184,11 @@ async function run(){
     const dur=g=>open(g)?`${fmt(g.end-g.start)}+`:fmt(g.end-g.start);
     const cur=segs[0],brk=segs.find(g=>!g.w),rain2=brk&&segs.find(g=>g.w&&g.start>brk.start);
     $('ico').textContent=cur.w?'🌧️':'⛅';
-    $('main').textContent=t(cur.w?'raining':'dry');
-    $('sub').textContent=cur.w?t('intensity')+lvl(cur.max):'';
+    // patchy radar echoes (showers/thunderstorms): rain is nearby but may miss your exact spot
+    let wc=0;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const X=Math.round(ux)+i,Y=Math.round(uy)+j;if(X>=0&&Y>=0&&X<N&&Y<N&&wet(B[Y*N+X]))wc++}
+    const patchy=cur.w&&wc<17;
+    $('main').textContent=t(cur.w?(patchy?'scattered':'raining'):'dry');
+    $('sub').textContent=cur.w?(patchy?t('scatteredSub'):'')+t('intensity')+lvl(cur.max):'';
     const when=g=>`${t('inn')}${fmt(g.start)} (${clock(g.start)})`,guess=g=>g.start>60?t('model'):'';
     const card=(ic,bg,ti,v,sb)=>`<div class="card next"><div class="dot" style="background:${bg}">${ic}</div><div><div class="t">${ti}</div><div class="v">${v}</div><div class="s">${sb}</div></div></div>`;
     $('cards').innerHTML=!brk
